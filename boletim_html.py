@@ -343,10 +343,7 @@ td.sit-txt{font-weight:800;font-size:9px;}
     padding:5mm 8mm 4mm!important;
     page-break-after:always!important;break-after:page!important;
   }
-  /* último boletim NÃO cria página em branco extra */
-  .page:last-child{
-    page-break-after:avoid!important;break-after:avoid!important;
-  }
+  /* .pages-wrap>.page:last-child tratado abaixo, fora deste bloco */
   #print-modal{display:none!important;}
 
   /* restaura grids do layout de impressão */
@@ -360,6 +357,12 @@ td.sit-txt{font-weight:800;font-size:9px;}
   .sign-row{grid-template-columns:1.6fr 1.6fr 1fr!important;}
   .sign-space{height:22px!important;}
   .lg-bg{display:none!important;}
+  /* oculta todos os widgets flutuantes injetados (player, tema, chip de usuário) */
+  .no-print,#user-chip,#player-musica,.tema-btn{display:none!important;}
+  /* último boletim: evitar página em branco — usa pages-wrap em vez de last-child no body */
+  .pages-wrap>.page:last-child{
+    page-break-after:avoid!important;break-after:avoid!important;
+  }
 }
 """ + LIQUID_GLASS_CSS
 
@@ -527,7 +530,7 @@ def _html_shell(title: str, topbar: str, pages: str, extra_html: str = '') -> st
 {GLASS_BG_BLOBS}
 {topbar}
 {extra_html}
-{pages}
+<div class="pages-wrap">{pages}</div>
 {_MODAL_HTML}
 </body>
 </html>'''
