@@ -504,6 +504,84 @@ def gerar_hub_aluno_html(aluno: dict, matricula: str, opcoes: list, extra_html: 
     return _shell_responsavel(f"Portal — {nome}", corpo, extra_html)
 
 
+def gerar_olimpiadas_html(aluno: dict, matricula: str, tipo: str, olimpiadas: list,
+                          resultado: dict | None, extra_html: str = "") -> str:
+    """Área do responsável com a posição do filho nas olimpíadas.
+
+    tipo: chave da olimpíada selecionada (aba ativa).
+    olimpiadas: [(key, label, sub, icone), ...] para montar as abas.
+    resultado: None (sem nota lançada) ou {posicao, total, pontuacao, empatados, serie}."""
+    nome  = aluno.get("nome", "")
+    turma = aluno.get("turma", "")
+
+    def _aba(key: str, label: str) -> str:
+        ativa = key == tipo
+        estilo = ("background:linear-gradient(135deg,#3b49b8,#1a2570);color:#fff;" if ativa
+                  else "background:rgba(255,255,255,.72);color:#2b3990;border:1px solid rgba(255,255,255,.6);")
+        return (f'<a href="/aluno/{matricula}/olimpiadas?tipo={key}" '
+                f'style="{estilo}font-family:\'Nunito\',sans-serif;font-weight:800;font-size:13px;'
+                f'padding:10px 20px;border-radius:999px;text-decoration:none;white-space:nowrap;flex:1;text-align:center;">{label}</a>')
+    abas = (f'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;">'
+            + "".join(_aba(k, l) for k, l, _s, _i in olimpiadas) + '</div>')
+
+    _, label_atual, sub_atual, icone_atual = next(o for o in olimpiadas if o[0] == tipo)
+
+    if resultado is None:
+        conteudo = (
+            '<div style="text-align:center;padding:30px 10px;">'
+            f'<div style="font-size:40px;margin-bottom:10px;">{icone_atual}</div>'
+            '<p style="font-size:14px;color:#5a6079;font-weight:600;">'
+            f'Ainda não há nota lançada para {nome} nesta olimpíada.</p>'
+            '<p style="font-size:12px;color:#aaa;margin-top:6px;">Assim que a coordenação lançar o resultado, ele aparecerá aqui.</p>'
+            '</div>'
+        )
+    else:
+        empate_txt = ""
+        if resultado["empatados"]:
+            colegas = "colega" if resultado["empatados"] == 1 else "colegas"
+            empate_txt = (f'<p style="font-size:12.5px;color:#c25b0d;font-weight:700;margin-top:10px;">'
+                          f'🤝 Empatado nesta posição com mais {resultado["empatados"]} {colegas}.</p>')
+        conteudo = (
+            '<div style="text-align:center;padding:20px 10px;">'
+            f'<div style="font-size:40px;margin-bottom:6px;">{icone_atual}</div>'
+            f'<div style="font-family:\'Fredoka One\',cursive;font-size:30px;color:#2b3990;">{resultado["posicao"]}º lugar</div>'
+            f'<p style="font-size:13.5px;color:#5a6079;font-weight:600;margin-top:4px;">'
+            f'entre {resultado["total"]} alunos do {resultado["serie"]}</p>'
+            f'<div style="display:inline-block;margin-top:14px;background:#e3f5ec;border:1px solid #a8ddc0;'
+            f'color:#0a7c3e;font-size:13px;font-weight:800;padding:6px 16px;border-radius:20px;">'
+            f'📊 Nota: {resultado["pontuacao"]:g}</div>'
+            f'{empate_txt}'
+            '</div>'
+        )
+
+    corpo = (
+        '<div style="max-width:560px;margin:0 auto;position:relative;z-index:1;">'
+        '<div style="text-align:center;margin-bottom:22px;">'
+        '<img src="/static/logo.png" alt="Escola Espaço Alegre" '
+        'style="height:54px;object-fit:contain;background:#fff;padding:9px 16px;border-radius:16px;'
+        'box-shadow:0 8px 22px rgba(26,37,112,.18);margin-bottom:14px;">'
+        '<div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:4px;">'
+        + avatar(nome, aluno.get("foto_url"), size=54) +
+        '<div style="text-align:left;">'
+        f'<div style="font-family:\'Fredoka One\',cursive;font-size:20px;color:#2b3990;line-height:1.2;">{nome}</div>'
+        f'<div style="font-size:13px;color:#5a6079;font-weight:600;">{turma}</div>'
+        '</div></div>'
+        '</div>'
+        f'{abas}'
+        '<div style="background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(180%);'
+        '-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.6);'
+        'border-radius:18px;box-shadow:0 12px 30px rgba(43,57,144,.15);">'
+        f'<div style="padding:4px 16px;text-align:center;font-size:11px;color:#aaa;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding-top:14px;">{sub_atual}</div>'
+        f'{conteudo}'
+        '</div>'
+        '<div style="text-align:center;margin-top:24px;">'
+        f'<a href="/aluno/{matricula}" style="text-decoration:none;color:#2b3990;font-weight:700;font-size:13px;">← Voltar ao portal do aluno</a>'
+        '</div>'
+        '</div>'
+    )
+    return _shell_responsavel(f"{label_atual} — {nome}", corpo, extra_html)
+
+
 def gerar_relatorio_indisponivel_html(aluno: dict, matricula: str, semestre: int) -> str:
     """Mensagem amigável quando o relatório do semestre escolhido ainda não está
     disponível (não concluído pela coordenação)."""

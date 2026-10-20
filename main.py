@@ -28,6 +28,7 @@ from db_relatorio import (
     get_pais_liberado, set_pais_liberado,
 )
 import db_avaliacao as dav
+import db_olimpiadas as dolimp
 import db_acesso as dac
 import db_auditoria as daud
 import db_foto as dfoto
@@ -38,6 +39,7 @@ from templates_admin_extras import (
     admin_professoras_page, admin_temas_page, admin_relatorios_page,
     admin_aluno_relatorios_page, aluno_infantil_form, admin_avaliacoes_page,
     card_avaliacao_pais, admin_acessos_page, banner_festas_pais, admin_auditoria_page,
+    admin_olimpiadas_page,
 )
 from templates_professora import (
     professora_login_page, professora_dashboard, professora_turma_page,
@@ -48,6 +50,7 @@ from relatorio_print import (
     gerar_relatorio_print_html, gerar_relatorios_print_html_multiplos,
     gerar_relatorios_aluno_print_html,
     gerar_escolha_semestre_html, gerar_relatorio_indisponivel_html, gerar_hub_aluno_html,
+    gerar_olimpiadas_html,
 )
 from music_player import inject_player
 from design_system import avatar
@@ -574,6 +577,9 @@ async def hub_aluno(request: Request, matricula: str):
     else:
         opcoes.append({"icone": "📄", "titulo": "Boletim Escolar",
                        "sub": "Notas e frequência", "href": f"/boletim/{mat_clean}"})
+        if dolimp.tem_alguma_pontuacao(mat_clean):
+            opcoes.append({"icone": "🏆", "titulo": "Olimpíadas",
+                           "sub": "Bê-á-bá e Canguru", "href": f"/aluno/{mat_clean}/olimpiadas"})
     for sem in dav.semestres_disponiveis(mat_clean):
         opcoes.append({"icone": "🇬🇧", "titulo": "Avaliação de Inglês",
                        "sub": f"{sem}º semestre", "href": f"/avaliacao-ingles/{mat_clean}/{sem}",
@@ -582,6 +588,36 @@ async def hub_aluno(request: Request, matricula: str):
     return HTMLResponse(inject_player(
         gerar_hub_aluno_html(aluno, mat_clean, opcoes, extra_html=banner_festas_pais())
     ))
+
+
+@app.get("/aluno/{matricula}/olimpiadas", response_class=HTMLResponse)
+async def ver_olimpiadas(request: Request, matricula: str, tipo: str = dolimp.OLIMPIADA_PADRAO, ref: str = ""):
+    """Área do responsável: posição do filho nas olimpíadas (Bê-á-bá / Canguru)."""
+    if _pais_bloqueado(request, ref):
+        return HTMLResponse(MANUTENCAO_HTML)
+    mat_clean = re.sub(r'\D', '', matricula)
+    if not mat_clean:
+        return RedirectResponse("/?erro=1")
+    bloq = _consulta_bloqueada_resp(request, mat_clean)
+    if bloq:
+        return bloq
+    aluno = get_aluno(mat_clean)
+    if not aluno or is_infantil(aluno.get("turma", "")):
+        return RedirectResponse(f"/aluno/{mat_clean}")
+    aluno = dict(aluno)
+    aluno["foto_url"] = dfoto.get_foto(dfoto.chave_aluno(mat_clean))
+
+    tipo_sel = tipo if dolimp.olimpiada_valida(tipo) else dolimp.OLIMPIADA_PADRAO
+    olimpiadas = [(k, v["label"], v["sub"], v["icone"]) for k, v in dolimp.OLIMPIADAS.items()]
+    ranking = dolimp.calcular_ranking(get_all_alunos(), tipo_sel)
+    resultado = ranking.get(mat_clean)
+
+    if resultado:
+        _registrar_acesso_pai(request, aluno, mat_clean, "olimpiadas", ref)
+    return HTMLResponse(inject_player(
+        gerar_olimpiadas_html(aluno, mat_clean, tipo_sel, olimpiadas, resultado, extra_html=banner_festas_pais())
+    ))
+
 
 @app.get("/boletim/{matricula}", response_class=HTMLResponse)
 async def ver_boletim(request: Request, matricula: str, ref: str = ""):
@@ -1865,6 +1901,66 @@ async def admin_avaliacoes_remover(request: Request, matricula: str = Form(...),
     dav.remover_avaliacao(matricula, semestre=sem)
     _auditar(request, "Remover vínculo de avaliação", alvo=matricula, detalhe=f"{sem}º sem")
     return _redir_avaliacoes(msg="Vínculo removido. (O arquivo PDF foi mantido na pasta.)", semestre=sem)
+
+
+def _olimp_sel(valor: str) -> str:
+    """Normaliza a olimpíada vinda da requisição (padrão: Bê-á-bá)."""
+    return valor if dolimp.olimpiada_valida(valor) else dolimp.OLIMPIADA_PADRAO
+
+
+def _redir_olimpiadas(msg: str = "", erro: str = "", olimpiada: str = dolimp.OLIMPIADA_PADRAO):
+    qs = [f"olimpiada={olimpiada}"]
+    if msg:
+        qs.append(f"ok={quote(msg)}")
+    if erro:
+        qs.append(f"erro={quote(erro)}")
+    return RedirectResponse(f"/admin/olimpiadas?{'&'.join(qs)}", status_code=302)
+
+
+@app.get("/admin/olimpiadas", response_class=HTMLResponse)
+async def admin_olimpiadas(request: Request, olimpiada: str = dolimp.OLIMPIADA_PADRAO, ok: str = "", erro: str = ""):
+    if not check_staff(request):
+        return _redir_login()
+    olimp = _olimp_sel(olimpiada)
+    alunos = {m: a for m, a in get_all_alunos().items() if not is_infantil(a.get("turma", ""))}
+    pontuacoes = dolimp.get_pontuacoes_map(olimp)
+    ranking = dolimp.calcular_ranking(alunos, olimp)
+    olimpiadas = [(k, v["label"]) for k, v in dolimp.OLIMPIADAS.items()]
+    return admin_olimpiadas_page(alunos, pontuacoes, ranking, olimpiadas, olimp,
+                                 msg=ok, erro=erro, staff_only=not check_admin(request))
+
+
+@app.post("/admin/olimpiadas/salvar")
+async def admin_olimpiadas_salvar(request: Request, matricula: str = Form(...),
+                                  olimpiada: str = Form(...), pontuacao: str = Form(...)):
+    if not check_staff(request):
+        return _redir_login()
+    olimp = _olimp_sel(olimpiada)
+    if not get_aluno(matricula):
+        return _redir_olimpiadas(erro="Aluno não encontrado.", olimpiada=olimp)
+    try:
+        nota = float(pontuacao.replace(",", "."))
+    except ValueError:
+        return _redir_olimpiadas(erro="Informe uma nota válida.", olimpiada=olimp)
+    if nota < 0 or nota > 1000:
+        return _redir_olimpiadas(erro="A nota deve estar entre 0 e 1000.", olimpiada=olimp)
+    user = get_session_user(request) or {}
+    dolimp.set_pontuacao(matricula, olimp, nota, user.get("nome", ""))
+    label = dolimp.info_olimpiada(olimp)["label"]
+    _auditar(request, "Lançar nota de olimpíada", alvo=matricula, detalhe=f"{label} · {nota:g}")
+    return _redir_olimpiadas(msg="Nota salva com sucesso.", olimpiada=olimp)
+
+
+@app.post("/admin/olimpiadas/remover")
+async def admin_olimpiadas_remover(request: Request, matricula: str = Form(...),
+                                   olimpiada: str = Form(...)):
+    if not check_staff(request):
+        return _redir_login()
+    olimp = _olimp_sel(olimpiada)
+    dolimp.remover_pontuacao(matricula, olimp)
+    label = dolimp.info_olimpiada(olimp)["label"]
+    _auditar(request, "Remover nota de olimpíada", alvo=matricula, detalhe=label)
+    return _redir_olimpiadas(msg="Nota removida.", olimpiada=olimp)
 
 
 @app.get("/admin/avaliacao/{matricula}/{semestre}/ver")

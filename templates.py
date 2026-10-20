@@ -171,11 +171,12 @@ def admin_nav(current: str = "alunos", staff_only: bool = False) -> str:
         ("temas",       "/admin/temas",          "🗂️ Estrutura Avaliativa"),
         ("relatorios",  "/admin/relatorios",     "📋 Relatórios Semestrais"),
         ("avaliacoes",  "/admin/avaliacoes",     "🇬🇧 Avaliação de Inglês"),
+        ("olimpiadas",  "/admin/olimpiadas",     "🏆 Olimpíadas"),
         ("acessos",     "/admin/acessos",        "📊 Controle de Acessos"),
         ("auditoria",   "/admin/auditoria",      "🔎 Auditoria"),
     ]
     if staff_only:
-        items = [item for item in items if item[0] in ("relatorios", "avaliacoes", "acessos")]
+        items = [item for item in items if item[0] in ("relatorios", "avaliacoes", "olimpiadas", "acessos")]
     links = ""
     for key, href, label in items:
         cls = "sb-link sb-active" if key == current else "sb-link"

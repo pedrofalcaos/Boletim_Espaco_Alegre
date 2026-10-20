@@ -1572,6 +1572,135 @@ document.addEventListener('DOMContentLoaded',filtrarAval);
 
 
 # ════════════════════════════════════════════════════════════════════════
+#  OLIMPÍADAS (BÊ-Á-BÁ E CANGURU) — LANÇAMENTO DE NOTAS
+# ════════════════════════════════════════════════════════════════════════
+
+def admin_olimpiadas_page(
+    alunos: dict,       # {matricula: {nome, turma, ...}} — já filtrados (só Fundamental)
+    pontuacoes: dict,   # {matricula: {pontuacao, atualizado_em, ...}}
+    ranking: dict,      # {matricula: {posicao, total, empatados, serie}}
+    olimpiadas: list,   # [(key, label), ...] para montar as abas
+    olimpiada: str,     # chave da olimpíada selecionada
+    msg: str = "",
+    erro: str = "",
+    staff_only: bool = False,
+) -> str:
+    nav   = admin_nav("olimpiadas", staff_only=staff_only)
+    aviso = _msg_ok(msg) if msg else (_msg_erro(erro) if erro else "")
+
+    def _aba(key: str, label: str) -> str:
+        ativa = key == olimpiada
+        estilo = ("background:#2b3990;color:#fff;" if ativa
+                  else "background:#fff;color:#2b3990;border:1.5px solid #b0b8e8;")
+        return (f'<a href="/admin/olimpiadas?olimpiada={key}" '
+                f'style="{estilo}font-family:\'Nunito\',sans-serif;font-weight:900;font-size:13px;'
+                f'padding:9px 22px;border-radius:10px;text-decoration:none;white-space:nowrap;">{label}</a>')
+    abas = (f'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">'
+            + "".join(_aba(k, l) for k, l in olimpiadas) + '</div>')
+
+    ordenados = sorted(alunos.items(), key=lambda kv: (kv[1].get("turma", ""), kv[1].get("nome", "")))
+    total_com_nota = sum(1 for m in alunos if m in pontuacoes)
+
+    resumo_card = _card(f"""
+<div style="font-size:11px;font-weight:800;color:#aaa;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">
+  Resumo
+</div>
+<p style="font-size:13px;color:#555;line-height:1.6;">
+  <strong style="color:#2b3990;">{total_com_nota}</strong> de <strong>{len(alunos)}</strong> aluno(s) do Fundamental com nota lançada.
+</p>
+<p style="font-size:11px;color:#aaa;margin-top:6px;">
+  💡 A posição é calculada comparando apenas os colegas da mesma série (ex.: todos os alunos do 3º Ano, turmas A e B juntas).
+  Em caso de empate, os alunos compartilham a mesma posição.
+</p>""")
+
+    linhas = ""
+    for mat, al in ordenados:
+        nome  = al.get("nome", "")
+        turma = al.get("turma", "")
+        nota  = pontuacoes.get(mat)
+        pos   = ranking.get(mat)
+
+        if nota:
+            pont_fmt = f"{nota['pontuacao']:g}"
+            if pos:
+                empate_txt = (f" &nbsp;·&nbsp; empatado com mais {pos['empatados']}"
+                               if pos["empatados"] else "")
+                pos_html = (f'<div style="font-size:11px;color:#888;margin-top:3px;">'
+                            f'{pos["posicao"]}º lugar de {pos["total"]} no {pos["serie"]}{empate_txt}</div>')
+            else:
+                pos_html = ""
+            nota_html = (f'<span style="background:#e3f5ec;border:1px solid #a8ddc0;color:#0a7c3e;'
+                        f'font-size:11px;font-weight:800;padding:3px 10px;border-radius:20px;">'
+                        f'📊 Nota: {pont_fmt}</span>{pos_html}')
+            remover_btn = f"""
+<form method="POST" action="/admin/olimpiadas/remover" style="display:inline;"
+      onsubmit="return confirm('Remover a nota de {nome} nesta olimpíada?');">
+  <input type="hidden" name="matricula" value="{mat}">
+  <input type="hidden" name="olimpiada" value="{olimpiada}">
+  <button type="submit" style="{_BTN_VM}">🗑 Remover</button>
+</form>"""
+            preselect = nota["pontuacao"]
+            label_salvar = "💾 Atualizar"
+        else:
+            nota_html = '<span style="color:#bbb;font-size:12px;">— Sem nota lançada</span>'
+            remover_btn = ""
+            preselect = ""
+            label_salvar = "💾 Salvar"
+
+        linhas += f"""
+<tr style="border-bottom:.5px solid #f0f0ee;vertical-align:top;">
+  <td style="padding:11px 12px;">
+    <div style="font-weight:800;color:#2b3990;font-size:13px;">{nome}</div>
+    <div style="font-size:11px;color:#888;">{turma}</div>
+  </td>
+  <td style="padding:11px 12px;min-width:190px;">{nota_html}<div style="margin-top:7px;">{remover_btn}</div></td>
+  <td style="padding:11px 12px;min-width:220px;">
+    <form method="POST" action="/admin/olimpiadas/salvar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+      <input type="hidden" name="matricula" value="{mat}">
+      <input type="hidden" name="olimpiada" value="{olimpiada}">
+      <input type="number" name="pontuacao" step="0.1" min="0" max="1000" required value="{preselect}"
+             placeholder="Nota" style="{_INP}background:#fff;max-width:110px;">
+      <button type="submit" style="{_BTN_AZ}padding:8px 16px;font-size:12px;">{label_salvar}</button>
+    </form>
+  </td>
+</tr>"""
+
+    tabela = _card(f"""
+<div style="overflow-x:auto;">
+<table style="width:100%;border-collapse:collapse;font-size:13px;">
+  <thead>
+    <tr style="background:#e8eaf8;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#2b3990;">
+      <th style="padding:9px 12px;text-align:left;">Aluno</th>
+      <th style="padding:9px 12px;text-align:left;">Nota / posição</th>
+      <th style="padding:9px 12px;text-align:left;">Lançar nota</th>
+    </tr>
+  </thead>
+  <tbody>{linhas}</tbody>
+</table>
+</div>""")
+
+    label_atual = dict(olimpiadas).get(olimpiada, olimpiada)
+    body = f"""
+<div style="max-width:1000px;margin:0 auto;padding:24px 16px;">
+  <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap;">
+    <img src="/static/logo.png" style="height:44px;object-fit:contain;">
+    <div style="flex:1;">
+      <h1 style="font-family:'Fredoka One',cursive;font-size:22px;color:#2b3990;">Olimpíadas</h1>
+      <p style="font-size:12px;color:#888;">Lançando notas da <strong style="color:#2b3990;">{label_atual}</strong> — os responsáveis verão a posição do filho na área deles.</p>
+    </div>
+    <a href="/admin/logout" style="background:#f7f7f5;color:#888;font-family:'Nunito',sans-serif;font-weight:700;font-size:12px;padding:9px 16px;border-radius:10px;border:1px solid #dcdcd8;">Sair</a>
+  </div>
+
+  {nav}
+  {abas}
+  {aviso}
+  {resumo_card}
+  {tabela}
+</div>"""
+    return page_shell(f"{label_atual} — Escola Espaço Alegre", body)
+
+
+# ════════════════════════════════════════════════════════════════════════
 #  CONTROLE DE ACESSOS DOS RESPONSÁVEIS
 # ════════════════════════════════════════════════════════════════════════
 
@@ -1579,6 +1708,7 @@ _DOC_LABEL = {
     "boletim": "Boletim",
     "relatorio": "Relatório Semestral",
     "avaliacao_ingles": "Avaliação de Inglês",
+    "olimpiadas": "Olimpíadas",
 }
 _DISP_LABEL = {"web": "💻 Web", "mobile": "📱 Celular", "tablet": "📲 Tablet"}
 
