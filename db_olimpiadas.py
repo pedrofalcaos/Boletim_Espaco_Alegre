@@ -31,9 +31,11 @@ def info_olimpiada(olimpiada: str) -> dict:
 
 # ── Série (agrupa turmas A/B da mesma série para o ranking) ─────────────────
 def extrair_serie(turma: str) -> str:
-    """'1º Ano A' -> '1º Ano'. Sem letra de turma, devolve a própria turma."""
+    """'1º Ano A' -> '1º Ano'. '2º Ano – A' -> '2º Ano' (há turmas cadastradas
+    com separador '–' em vez de espaço). Sem letra de turma, devolve a
+    própria turma."""
     t = (turma or "").strip()
-    m = re.match(r'^(.*\bAno)\s+[A-Za-z]$', t)
+    m = re.match(r'^(.*\bAno)\s*[–-]?\s*[A-Za-z]$', t)
     return m.group(1) if m else t
 
 
