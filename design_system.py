@@ -160,7 +160,10 @@ h1,h2,h3,.brand,.fredoka{ font-family:'Fredoka One','Plus Jakarta Sans',cursive,
   0%,100%{ transform:translate(0,0) scale(1); }
   50%{ transform:translate(28px,-36px) scale(1.08); }
 }
-body>*:not(.lg-bg){ position:relative; z-index:1; }
+/* Eleva o conteúdo acima do fundo animado. Elementos de layout fixo
+   (sidebar, botão de menu, backdrop) usam a classe .sb-fixo e ficam de fora,
+   senão o position:relative daqui anula o position:fixed deles. */
+body>*:not(.lg-bg):not(.sb-fixo){ position:relative; z-index:1; }
 @media (max-width:640px){
   .lg-blob{ filter:blur(38px); }
   .lg-blob-1,.lg-blob-2,.lg-blob-3{ width:230px; height:230px; }

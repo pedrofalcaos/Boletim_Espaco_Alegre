@@ -1,32 +1,19 @@
 """Páginas da área da professora."""
 from urllib.parse import quote
-from templates import page_shell, _ANO_ATUAL, _SIDEBAR_CSS
+from templates import page_shell, _ANO_ATUAL, sidebar_nav
 from icons import ICON_EDIT, ICON_VIEW, ICON_KEY, dot
 from design_system import avatar_iniciais
 
 
+PROFESSORA_NAV_ITEMS = [
+    ("turmas",  "/professora",               "📚 Minhas Turmas"),
+    ("senha",   "/professora/trocar-senha",  "🔑 Trocar Senha"),
+]
+
+
 def professora_nav(current: str = "turmas") -> str:
-    """Sidebar de vidro da área da professora (mesmo padrão do admin)."""
-    items = [
-        ("turmas",  "/professora",               "📚 Minhas Turmas"),
-        ("senha",   "/professora/trocar-senha",  "🔑 Trocar Senha"),
-    ]
-    links = ""
-    for key, href, label in items:
-        cls = "sb-link sb-active" if key == current else "sb-link"
-        links += f'<a href="{href}" class="{cls}">{label}</a>\n'
-    sidebar = f"""
-<button class="sb-burger no-print" onclick="document.body.classList.toggle('sb-open')" aria-label="Abrir menu">☰</button>
-<div class="sb-backdrop no-print" onclick="document.body.classList.remove('sb-open')"></div>
-<aside class="sb-side no-print">
-  <div class="sb-head"><img src="/static/logo.png" alt="Escola Espaço Alegre" class="sb-logo"></div>
-  <nav class="sb-nav">{links}</nav>
-  <div class="sb-foot">
-    <button type="button" class="sb-tema" onclick="toggleTema()"><span class="tema-ico">🌙</span><span class="tema-txt">Modo escuro</span></button>
-    <a href="/professora/logout" class="sb-sair">↩ Sair</a>
-  </div>
-</aside>"""
-    return sidebar + _SIDEBAR_CSS
+    """Sidebar da área da professora (mesmo componente do admin)."""
+    return sidebar_nav(PROFESSORA_NAV_ITEMS, current, "/professora/logout")
 
 # ── Helpers de status ─────────────────────────────────────────────────────────
 
