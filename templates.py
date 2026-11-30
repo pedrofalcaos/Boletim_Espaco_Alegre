@@ -163,42 +163,61 @@ def trocar_senha_staff_page(user: dict, obrigatorio: bool = False, erro: str = "
     return page_shell("Definir nova senha — Escola Espaço Alegre", body, css)
 
 
-# ── Nav bar do admin ─────────────────────────────────────────────────────────
-def admin_nav(current: str = "alunos", staff_only: bool = False) -> str:
-    items = [
-        ("alunos",      "/admin",               "📚 Alunos"),
-        ("professoras", "/admin/professoras",    "👩‍🏫 Colaboradoras"),
-        ("temas",       "/admin/temas",          "🗂️ Estrutura Avaliativa"),
-        ("relatorios",  "/admin/relatorios",     "📋 Relatórios Semestrais"),
-        ("avaliacoes",  "/admin/avaliacoes",     "🇬🇧 Avaliação de Inglês"),
-        ("olimpiadas",  "/admin/olimpiadas",     "🏆 Olimpíadas"),
-        ("acessos",     "/admin/acessos",        "📊 Controle de Acessos"),
-        ("auditoria",   "/admin/auditoria",      "🔎 Auditoria"),
-    ]
-    if staff_only:
-        items = [item for item in items if item[0] in ("relatorios", "avaliacoes", "olimpiadas", "acessos")]
+# ── Sidebar compartilhado (admin, coordenação e professora) ─────────────────
+def sidebar_nav(items: list, current: str, logout_href: str) -> str:
+    """Sidebar fixo à esquerda + botão de menu no celular.
+
+    items: lista de tuplas (chave, href, rótulo). A chave igual a `current`
+    fica destacada. Todas as áreas do painel usam esta mesma função, então o
+    layout (largura, responsividade, modo escuro) é ajustado num só lugar:
+    `_SIDEBAR_CSS` / variável CSS --sb-largura.
+    """
     links = ""
     for key, href, label in items:
         cls = "sb-link sb-active" if key == current else "sb-link"
-        links += f'<a href="{href}" class="{cls}">{label}</a>\n'
-
+        aria = ' aria-current="page"' if key == current else ""
+        links += f'<a href="{href}" class="{cls}"{aria}>{label}</a>\n'
     sidebar = f"""
-<button class="sb-burger no-print" onclick="document.body.classList.toggle('sb-open')" aria-label="Abrir menu">☰</button>
-<div class="sb-backdrop no-print" onclick="document.body.classList.remove('sb-open')"></div>
-<aside class="sb-side no-print">
+<button class="sb-burger sb-fixo no-print" onclick="document.body.classList.toggle('sb-open')" aria-label="Abrir menu">☰</button>
+<div class="sb-backdrop sb-fixo no-print" onclick="document.body.classList.remove('sb-open')"></div>
+<aside class="sb-side sb-fixo no-print">
   <div class="sb-head"><img src="/static/logo.png" alt="Escola Espaço Alegre" class="sb-logo"></div>
   <nav class="sb-nav">{links}</nav>
   <div class="sb-foot">
     <button type="button" class="sb-tema" onclick="toggleTema()"><span class="tema-ico">\U0001F319</span><span class="tema-txt">Modo escuro</span></button>
-    <a href="/admin/logout" class="sb-sair">↩ Sair</a>
+    <a href="{logout_href}" class="sb-sair">↩ Sair</a>
   </div>
 </aside>"""
     return sidebar + _SIDEBAR_CSS
 
 
+ADMIN_NAV_ITEMS = [
+    ("alunos",      "/admin",               "📚 Alunos"),
+    ("professoras", "/admin/professoras",    "👩‍🏫 Colaboradoras"),
+    ("temas",       "/admin/temas",          "🗂️ Estrutura Avaliativa"),
+    ("relatorios",  "/admin/relatorios",     "📋 Relatórios Semestrais"),
+    ("avaliacoes",  "/admin/avaliacoes",     "🇬🇧 Avaliação de Inglês"),
+    ("olimpiadas",  "/admin/olimpiadas",     "🏆 Olimpíadas"),
+    ("acessos",     "/admin/acessos",        "📊 Controle de Acessos"),
+    ("auditoria",   "/admin/auditoria",      "🔎 Auditoria"),
+]
+STAFF_NAV_KEYS = ("relatorios", "avaliacoes", "olimpiadas", "acessos")
+
+
+def admin_nav(current: str = "alunos", staff_only: bool = False) -> str:
+    items = ADMIN_NAV_ITEMS
+    if staff_only:
+        items = [item for item in items if item[0] in STAFF_NAV_KEYS]
+    return sidebar_nav(items, current, "/admin/logout")
+
+
 _SIDEBAR_CSS = """
 <style>
-.sb-side{position:fixed;top:0;left:0;height:100vh;width:248px;z-index:1500;box-sizing:border-box;
+:root{--sb-largura:248px;--sb-topo-mobile:70px;}
+/* body> + .sb-fixo garantem que nenhuma regra global (ex.: liquid glass) tire o position:fixed */
+body>.sb-side.sb-fixo{position:fixed;}
+body>.sb-burger.sb-fixo,body>.sb-backdrop.sb-fixo{position:fixed;}
+.sb-side{position:fixed;top:0;left:0;height:100vh;height:100dvh;width:var(--sb-largura);z-index:1500;box-sizing:border-box;
   background:rgba(255,255,255,.74);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
   border-right:1px solid rgba(255,255,255,.55);box-shadow:6px 0 30px rgba(26,37,112,.12);
   display:flex;flex-direction:column;padding:18px 14px;transition:transform .28s ease;}
@@ -217,14 +236,15 @@ _SIDEBAR_CSS = """
 /* remove redundancia: o logo e o "Sair" do cabecalho das paginas (o sidebar ja tem) */
 img[src="/static/logo.png"]:not(.sb-logo){display:none!important;}
 a[href="/admin/logout"]:not(.sb-sair),a[href="/professora/logout"]:not(.sb-sair){display:none!important;}
-@media(min-width:1000px){ body{padding-left:248px;} }
+@media(min-width:1000px){ body{padding-left:var(--sb-largura);} }
 @media(max-width:999px){
-  .sb-side{transform:translateX(-100%);}
+  body{padding-top:var(--sb-topo-mobile);}
+  .sb-side{transform:translateX(-100%);padding-top:var(--sb-topo-mobile);}
   .sb-burger{display:flex;}
   body.sb-open .sb-side{transform:translateX(0);}
   body.sb-open .sb-backdrop{display:block;}
 }
-@media print{ .sb-side,.sb-burger,.sb-backdrop{display:none!important;} body{padding-left:0!important;} }
+@media print{ .sb-side,.sb-burger,.sb-backdrop{display:none!important;} body{padding-left:0!important;padding-top:0!important;} }
 @media screen{
   html[data-tema="dark"] .sb-side{background:rgba(24,30,56,.9)!important;border-right-color:#2e3760!important;}
   html[data-tema="dark"] .sb-link{color:#aab8ff!important;}
