@@ -1184,6 +1184,57 @@ async def renomear_professora_route(request: Request):
     return RedirectResponse(f"/admin/professoras?ok={quote(msg)}", status_code=302)
 
 
+@app.post("/admin/professoras/transferir-turma")
+async def transferir_turma_route(request: Request):
+    """Passa uma turma inteira para outra professora: troca o campo `professora`
+    de todos os alunos da turma (é ele que define o painel da professora, os
+    boletins e os relatórios), inclui a turma no acesso da nova professora e
+    remove a turma do acesso das demais."""
+    if not check_admin(request):
+        return _redir_login()
+    form  = await request.form()
+    turma = form.get("turma", "").strip()
+    try:
+        prof_id = int(form.get("professora_id", ""))
+    except ValueError:
+        prof_id = 0
+    nova = get_usuario_by_id(prof_id) if prof_id else None
+    if not turma or not nova or nova.get("role") != "professora":
+        return RedirectResponse("/admin/professoras?erro=Escolha+a+turma+e+a+professora", status_code=302)
+    nome_nova = nova.get("nome", "").strip()
+
+    anteriores = set()
+    n = 0
+    for mat, al in get_all_alunos().items():
+        if al.get("turma", "").strip() != turma:
+            continue
+        antiga = al.get("professora", "").strip()
+        if antiga and antiga != nome_nova:
+            anteriores.add(antiga)
+        if antiga != nome_nova:
+            al["professora"] = nome_nova
+            upsert_aluno(mat, al)
+            n += 1
+
+    for u in get_all_usuarios():
+        if u.get("role") != "professora":
+            continue
+        turmas_u = list(u.get("turmas") or [])
+        if u["id"] == nova["id"]:
+            if turma not in turmas_u:
+                update_usuario_turmas(u["id"], turmas_u + [turma])
+        elif turma in turmas_u:
+            update_usuario_turmas(u["id"], [t for t in turmas_u if t != turma])
+            if u.get("nome"):
+                anteriores.add(u["nome"].strip())
+
+    antes = ", ".join(sorted(anteriores)) or "ninguém"
+    _auditar(request, "Passar turma para professora", alvo=nome_nova,
+             detalhe=f"{turma}: {antes} → {nome_nova} ({n} aluno(s))")
+    msg = f"{turma} agora é da {nome_nova} ({n} aluno(s) atualizados; antes: {antes})."
+    return RedirectResponse(f"/admin/professoras?ok={quote(msg)}", status_code=302)
+
+
 @app.post("/admin/professoras/{user_id}/turmas")
 async def salvar_turmas_professora(request: Request, user_id: int):
     if not check_admin(request):

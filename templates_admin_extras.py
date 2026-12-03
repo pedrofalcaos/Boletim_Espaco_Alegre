@@ -209,6 +209,40 @@ def admin_professoras_page(professoras: list, alunos_por_prof: dict, msg: str = 
   <button type="submit" style="{_BTN_AZ}">Corrigir nome →</button>
 </form>""")
 
+    # ── Passar uma turma para outra professora ──
+    opts_turmas = "".join(f'<option value="{t}">{t}</option>' for t in _TODAS_TURMAS)
+    opts_profs = "".join(
+        f'<option value="{p["id"]}">{p.get("nome", "")}</option>'
+        for p in sorted(professoras, key=lambda x: x.get("nome", ""))
+    )
+    transferir_card = _card(f"""
+{_secao("🔁 Passar turma para outra professora")}
+<p style="font-size:12px;color:#888;margin-bottom:14px;">
+  Troca a professora de <strong>todos os alunos da turma</strong> (boletins, relatórios e o
+  painel da professora passam a mostrar a nova) e desvincula a turma de quem estava com ela.
+  As outras turmas de cada professora não mudam.
+</p>
+<form method="POST" action="/admin/professoras/transferir-turma"
+      onsubmit="return confirm('Passar todos os alunos desta turma para a professora escolhida?');">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+    <div>
+      <label style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#aaa;display:block;margin-bottom:4px;">Turma</label>
+      <select name="turma" required style="{_INP}background:#fff;">
+        <option value="">— selecione —</option>
+        {opts_turmas}
+      </select>
+    </div>
+    <div>
+      <label style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#aaa;display:block;margin-bottom:4px;">Nova professora</label>
+      <select name="professora_id" required style="{_INP}background:#fff;">
+        <option value="">— selecione —</option>
+        {opts_profs}
+      </select>
+    </div>
+  </div>
+  <button type="submit" style="{_BTN_AZ}">Passar turma →</button>
+</form>""")
+
     # Seleção de turmas para nova professora
     nova_checkboxes = _turma_checkboxes([], "nova")
 
@@ -335,6 +369,7 @@ function toggleFoto(id) {
   {senha_box}
   {lista_card}
   {renomear_card}
+  {transferir_card}
   {nova_card}
   {coord_lista_card}
   {coord_nova_card}
