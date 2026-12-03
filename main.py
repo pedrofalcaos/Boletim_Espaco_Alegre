@@ -24,7 +24,7 @@ from db_relatorio import (
     update_subtema_turmas, get_temas_para_turma,
     get_status_relatorios,
     get_all_topicos, create_topico, update_topico, delete_topico,
-    update_topico_turmas, update_tema_turmas,
+    update_topico_turmas, update_topico_semestres, update_tema_turmas,
     get_pais_liberado, set_pais_liberado,
 )
 import db_avaliacao as dav
@@ -711,7 +711,7 @@ async def ver_relatorio_semestre(request: Request, matricula: str, semestre: int
     if not (relatorio and relatorio.get("status") == "concluido"):
         return HTMLResponse(inject_player(gerar_relatorio_indisponivel_html(aluno, mat_clean, semestre)))
 
-    temas = get_temas_para_turma(aluno.get("turma", ""))
+    temas = get_temas_para_turma(aluno.get("turma", ""), semestre)
     respostas = get_respostas(relatorio["id"])
     aluno = dict(aluno); aluno["foto_url"] = dfoto.get_foto(dfoto.chave_aluno(mat_clean))
     itens = [(semestre, relatorio, temas, respostas)]
@@ -1074,6 +1074,21 @@ async def seed_estrutura_infantil5_route(request: Request):
     return RedirectResponse(f"/admin/temas?ok={msg}", status_code=302)
 
 
+@app.post("/admin/seed-estrutura-infantil12-2sem")
+async def seed_estrutura_infantil12_2sem_route(request: Request):
+    """Importa a estrutura do 2º semestre do Infantil 1 e 2 (A e B) — idempotente."""
+    if not check_admin(request):
+        return _redir_login()
+    from seed_estrutura_infantil12_2sem import run_seed
+    r = run_seed()
+    texto = (f"{r['topicos']} tópicos, {r['temas']} temas e {r['subtemas']} subtemas importados; "
+             f"{r['restritos_1sem']} tópico(s) antigo(s) restrito(s) ao 1º semestre")
+    if r["compartilhados"]:
+        texto += (". Atenção: ajuste os semestres destes tópicos compartilhados com outras turmas: "
+                  + ", ".join(r["compartilhados"]))
+    return RedirectResponse(f"/admin/temas?ok={quote(texto)}", status_code=302)
+
+
 # ════════════════════════════════════════════════════════════════════════════
 #  FASE 2 — Professoras
 # ════════════════════════════════════════════════════════════════════════════
@@ -1333,6 +1348,18 @@ async def salvar_turmas_topico(request: Request, topico_id: int):
     return RedirectResponse("/admin/temas?ok=Turmas+do+t%C3%B3pico+salvas", status_code=302)
 
 
+@app.post("/admin/topicos/{topico_id}/semestres")
+async def salvar_semestres_topico(request: Request, topico_id: int):
+    if not check_admin(request):
+        return _redir_login()
+    form = await request.form()
+    semestres = [int(x) for x in form.getlist("semestre") if x in ("1", "2")]
+    if len(semestres) == 2:
+        semestres = []  # os dois marcados = vale o ano todo
+    update_topico_semestres(topico_id, semestres)
+    return RedirectResponse("/admin/temas?ok=Semestres+do+t%C3%B3pico+salvos", status_code=302)
+
+
 @app.post("/admin/temas/{tema_id}/turmas")
 async def salvar_turmas_tema(request: Request, tema_id: int):
     if not check_admin(request):
@@ -1573,7 +1600,7 @@ async def prof_relatorio_get(request: Request, matricula: str, semestre: int, ms
 
     ano = aluno.get("ano_letivo", "2026")
     turma = aluno.get("turma", "")
-    temas = get_temas_para_turma(turma)  # só subtemas configurados para esta turma
+    temas = get_temas_para_turma(turma, semestre)  # só subtemas desta turma/semestre
 
     # Cria o relatório se não existir ainda
     relatorio = upsert_relatorio(matricula, semestre, user["user_id"], ano)
@@ -1651,7 +1678,7 @@ async def prof_relatorio_confirmar(request: Request, matricula: str, semestre: i
 
     # Validação server-side: todos os subtemas da turma respondidos
     turma = aluno.get("turma", "")
-    temas = get_temas_para_turma(turma)
+    temas = get_temas_para_turma(turma, semestre)
     todos_ids = [st["id"] for t in temas for st in t.get("subtemas", [])]
     faltando  = [sid for sid in todos_ids if sid not in respostas or not respostas[sid]]
     if faltando:
@@ -2159,7 +2186,7 @@ async def admin_ver_relatorio(request: Request, rel_id: int, msg: str = "", erro
     if not aluno:
         return RedirectResponse("/admin/relatorios", status_code=302)
 
-    temas    = get_temas_para_turma(aluno.get("turma", ""))
+    temas    = get_temas_para_turma(aluno.get("turma", ""), relatorio["semestre"])
     respostas = get_respostas(rel_id)
     user_admin = get_session_user(request)
     prefix   = f"/admin/relatorio/{rel_id}"
@@ -2207,7 +2234,7 @@ async def admin_confirmar_relatorio(request: Request, rel_id: int):
 
     aluno_rel = get_aluno(relatorio["matricula"])
     turma_rel = aluno_rel.get("turma", "") if aluno_rel else ""
-    temas    = get_temas_para_turma(turma_rel)
+    temas    = get_temas_para_turma(turma_rel, relatorio["semestre"])
     todos_ids = [st["id"] for t in temas for st in t.get("subtemas", [])]
     faltando  = [sid for sid in todos_ids if sid not in respostas]
 
@@ -2263,7 +2290,7 @@ async def admin_imprimir_relatorio(request: Request, rel_id: int):
         return RedirectResponse("/admin/relatorios", status_code=302)
 
     aluno    = get_aluno(relatorio["matricula"])
-    temas    = get_temas_para_turma(aluno.get("turma", "") if aluno else "")
+    temas    = get_temas_para_turma(aluno.get("turma", "") if aluno else "", relatorio["semestre"])
     respostas = get_respostas(rel_id)
     if aluno:
         aluno = dict(aluno); aluno["foto_url"] = dfoto.get_foto(dfoto.chave_aluno(relatorio["matricula"]))
@@ -2294,7 +2321,7 @@ async def admin_imprimir_relatorios_lote(request: Request, semestre: int, turma:
         relatorio = get_relatorio(mat, semestre, al.get("ano_letivo", "2026"))
         if not relatorio:
             continue
-        temas = get_temas_para_turma(t)
+        temas = get_temas_para_turma(t, semestre)
         respostas = get_respostas(relatorio["id"])
         al["foto_url"] = _fotos.get(dfoto.chave_aluno(mat))
         itens.append((al, mat, relatorio, temas, respostas))
@@ -2322,7 +2349,7 @@ async def admin_imprimir_relatorios_selecionados(request: Request, semestre: int
         relatorio = get_relatorio(mat, semestre, al.get("ano_letivo", "2026"))
         if not relatorio:
             continue
-        temas = get_temas_para_turma(al.get("turma", ""))
+        temas = get_temas_para_turma(al.get("turma", ""), semestre)
         respostas = get_respostas(relatorio["id"])
         al["foto_url"] = _fotos.get(dfoto.chave_aluno(mat))
         itens.append((al, mat, relatorio, temas, respostas))

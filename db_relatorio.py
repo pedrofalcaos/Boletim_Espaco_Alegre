@@ -47,6 +47,7 @@ if DATABASE_URL:
             ordem     INTEGER DEFAULT 0,
             ativo     BOOLEAN DEFAULT TRUE,
             turmas    JSONB DEFAULT '[]',
+            semestres JSONB DEFAULT '[]',
             criado_em TIMESTAMP DEFAULT NOW()
         );
 
@@ -140,6 +141,7 @@ if DATABASE_URL:
                     cur.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS turmas JSONB DEFAULT '[]'")
                     cur.execute("ALTER TABLE temas ADD COLUMN IF NOT EXISTS topico_id INTEGER REFERENCES topicos(id) ON DELETE SET NULL")
                     cur.execute("ALTER TABLE topicos ADD COLUMN IF NOT EXISTS turmas JSONB DEFAULT '[]'")
+                    cur.execute("ALTER TABLE topicos ADD COLUMN IF NOT EXISTS semestres JSONB DEFAULT '[]'")
                     cur.execute("ALTER TABLE temas ADD COLUMN IF NOT EXISTS turmas JSONB DEFAULT '[]'")
                     cur.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS senha_temporaria BOOLEAN DEFAULT FALSE")
                     cur.execute("ALTER TABLE relatorios_semestrais ADD COLUMN IF NOT EXISTS trancado BOOLEAN DEFAULT FALSE")
@@ -429,6 +431,23 @@ if DATABASE_URL:
         finally:
             conn.close()
 
+    def update_topico_semestres(topico_id: int, semestres: list) -> bool:
+        """Restringe o tópico a semestres específicos ([] = todos os semestres)."""
+        semestres = sorted({int(x) for x in semestres if str(x) in ("1", "2")})
+        _init()
+        conn = _connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE topicos SET semestres = %s WHERE id = %s",
+                    (json.dumps(semestres), topico_id),
+                )
+                ok = cur.rowcount > 0
+            conn.commit()
+            return ok
+        finally:
+            conn.close()
+
     def update_tema_turmas(tema_id: int, turmas: list) -> bool:
         _init()
         conn = _connect()
@@ -563,13 +582,20 @@ if DATABASE_URL:
         finally:
             conn.close()
 
-    def get_temas_para_turma(turma: str) -> list:
-        """Cascata: tópico.turmas → tema.turmas → todos os subtemas do tema."""
+    def get_temas_para_turma(turma: str, semestre: int | None = None) -> list:
+        """Cascata: tópico.turmas (+ tópico.semestres) → tema.turmas → subtemas do tema.
+
+        semestre=None ignora o filtro de semestre (mostra tudo da turma).
+        Tópico com semestres vazio vale para os dois semestres.
+        """
         topicos = get_all_topicos()
         result = []
         for topico in topicos:
             tp_turmas = topico.get("turmas") or []
             if tp_turmas and turma not in tp_turmas:
+                continue
+            tp_sems = topico.get("semestres") or []
+            if semestre is not None and tp_sems and int(semestre) not in tp_sems:
                 continue
             temas_filtrados = []
             for tema in topico.get("temas", []):
@@ -826,6 +852,9 @@ else:
             for tp in db.get("topicos", []):
                 if "turmas" not in tp:
                     tp["turmas"] = []
+                    changed = True
+                if "semestres" not in tp:
+                    tp["semestres"] = []
                     changed = True
             for t in db.get("temas", []):
                 if "turmas" not in t:
@@ -1115,6 +1144,18 @@ else:
                     return True
             return False
 
+    def update_topico_semestres(topico_id: int, semestres: list) -> bool:
+        """Restringe o tópico a semestres específicos ([] = todos os semestres)."""
+        semestres = sorted({int(x) for x in semestres if str(x) in ("1", "2")})
+        with _lock:
+            db = _load()
+            for tp in db.get("topicos", []):
+                if tp["id"] == topico_id:
+                    tp["semestres"] = semestres
+                    _save(db)
+                    return True
+            return False
+
     def update_tema_turmas(tema_id: int, turmas: list) -> bool:
         with _lock:
             db = _load()
@@ -1213,13 +1254,20 @@ else:
                     return True
             return False
 
-    def get_temas_para_turma(turma: str) -> list:
-        """Cascata: tópico.turmas → tema.turmas → todos os subtemas do tema."""
+    def get_temas_para_turma(turma: str, semestre: int | None = None) -> list:
+        """Cascata: tópico.turmas (+ tópico.semestres) → tema.turmas → subtemas do tema.
+
+        semestre=None ignora o filtro de semestre (mostra tudo da turma).
+        Tópico com semestres vazio vale para os dois semestres.
+        """
         topicos = get_all_topicos()
         result = []
         for topico in topicos:
             tp_turmas = topico.get("turmas") or []
             if tp_turmas and turma not in tp_turmas:
+                continue
+            tp_sems = topico.get("semestres") or []
+            if semestre is not None and tp_sems and int(semestre) not in tp_sems:
                 continue
             temas_filtrados = []
             for tema in topico.get("temas", []):
