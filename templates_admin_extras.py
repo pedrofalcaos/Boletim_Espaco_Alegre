@@ -55,7 +55,8 @@ _BTN_CINZA = ("font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;"
 # ════════════════════════════════════════════════════════════════════════
 
 def admin_professoras_page(professoras: list, alunos_por_prof: dict, msg: str = "", erro: str = "",
-                            senha_gerada: str = "", coordenadoras: list | None = None) -> str:
+                            senha_gerada: str = "", coordenadoras: list | None = None,
+                            corpo_movimento: list | None = None) -> str:
     """
     professoras: lista de dicts do db (id, username, nome, role, ativo, senha_temporaria)
     alunos_por_prof: {professora_nome: [lista de turmas]}
@@ -315,6 +316,56 @@ def admin_professoras_page(professoras: list, alunos_por_prof: dict, msg: str = 
 
     coord_lista_card = _card(_secao("🧑‍💼 Coordenação cadastrada") + coord_lista)
 
+    # ── Corpo e Movimento (acesso só ao relatório de Corpo e Movimento) ──
+    corpo_movimento = corpo_movimento or []
+    cm_cards = ""
+    for c in corpo_movimento:
+        cid = c["id"]
+        pend = ('<span style="background:#fef0e4;color:#c25b0d;font-size:10px;font-weight:800;'
+                'padding:2px 9px;border-radius:20px;margin-left:8px;white-space:nowrap;">'
+                '⏳ Aguardando troca de senha</span>') if c.get("senha_temporaria") else ""
+        cm_cards += f"""
+<div style="background:#fff;border-radius:12px;padding:16px 20px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    {avatar(c["nome"], c.get("foto_url"), size=44)}
+    <div style="flex:1;">
+      <div style="font-weight:800;color:#2b3990;font-size:14px;">{c["nome"]}{pend}</div>
+      <div style="font-size:11px;color:#aaa;margin-top:2px;">{c["username"]} · só Relatório de Corpo e Movimento</div>
+    </div>
+    <form method="POST" action="/admin/professoras/{cid}/resetar-senha"
+          onsubmit="return confirm('Gerar uma nova senha temporária para {c["nome"]}?');">
+      <button type="submit" style="{_BTN_CINZA}font-size:11px;padding:5px 12px;">{ICON_KEY}Resetar senha</button>
+    </form>
+    <form method="POST" action="/admin/professoras/{cid}/excluir"
+          onsubmit="return confirm('Excluir {c["nome"]}? Os relatórios já preenchidos não são apagados.');">
+      <button type="submit" style="{_BTN_VM}">{ICON_TRASH}</button>
+    </form>
+  </div>
+</div>"""
+    if not cm_cards:
+        cm_cards = '<p style="color:#aaa;font-size:13px;text-align:center;padding:12px 0;">Nenhuma professora de Corpo e Movimento cadastrada ainda.</p>'
+    cm_card = _card(f"""
+{_secao("🤸 Corpo e Movimento")}
+<p style="font-size:12px;color:#888;margin-bottom:14px;">
+  Esta conta entra pela <strong>Área da Professora</strong> e vê <strong>somente</strong> o Relatório de
+  Corpo e Movimento de todas as turmas do Infantil 1 ao 5. A senha temporária é gerada automaticamente
+  e aparece uma única vez no topo desta página.
+</p>
+{cm_cards}
+<form method="POST" action="/admin/corpo-movimento/nova-professora" style="margin-top:8px;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px;">
+    <div>
+      <label style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#aaa;display:block;margin-bottom:4px;">Nome</label>
+      <input name="nome" required placeholder="Ex: Rosa" style="{_INP}">
+    </div>
+    <div>
+      <label style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#aaa;display:block;margin-bottom:4px;">Usuário de login</label>
+      <input name="username" required placeholder="Ex: rosa@espacoalegre.com" style="{_INP}">
+    </div>
+  </div>
+  <button type="submit" style="{_BTN_AZ}">Cadastrar e gerar senha →</button>
+</form>""")
+
     coord_nova_card = _card(f"""
 {_secao(f"{ICON_PLUS}Nova Coordenadora")}
 <form method="POST" action="/admin/coordenacao/nova">
@@ -371,6 +422,7 @@ function toggleFoto(id) {
   {renomear_card}
   {transferir_card}
   {nova_card}
+  {cm_card}
   {coord_lista_card}
   {coord_nova_card}
   {js_toggle}
