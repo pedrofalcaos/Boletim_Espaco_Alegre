@@ -490,6 +490,7 @@ def admin_temas_page(topicos: list, msg: str = "", erro: str = "") -> str:
         tp_nome = tp.get("nome", "Sem tópico")
         temas   = tp.get("temas", [])
         tp_turmas = tp.get("turmas") or []
+        tp_sems   = [int(x) for x in (tp.get("semestres") or [])]
 
         # Determina turmas permitidas para os temas deste tópico
         tp_turmas_permitidas = tp_turmas if tp_turmas else [n for n, _ in _TURMAS_INF]
@@ -540,6 +541,25 @@ def admin_temas_page(topicos: list, msg: str = "", erro: str = "") -> str:
       💾 Salvar turmas do tópico
     </button>
   </form>
+</div>
+<div style="background:#fffbe6;border-radius:9px;padding:12px 14px;margin-bottom:14px;">
+  <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;
+              color:#2b3990;margin-bottom:4px;">🗓️ Semestres deste tópico</div>
+  <p style="font-size:11px;color:#666;margin-bottom:6px;">
+    Marque em quais semestres este tópico aparece no relatório. Marcar os dois (ou nenhum) = vale o ano todo.
+  </p>
+  <form method="POST" action="/admin/topicos/{tp_id}/semestres"
+        style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+    <label style="font-size:12px;font-weight:700;color:#444;display:flex;gap:6px;align-items:center;">
+      <input type="checkbox" name="semestre" value="1" {"checked" if (not tp_sems or 1 in tp_sems) else ""}> 1º semestre
+    </label>
+    <label style="font-size:12px;font-weight:700;color:#444;display:flex;gap:6px;align-items:center;">
+      <input type="checkbox" name="semestre" value="2" {"checked" if (not tp_sems or 2 in tp_sems) else ""}> 2º semestre
+    </label>
+    <button type="submit" style="{_BTN_AZ}padding:6px 18px;font-size:12px;">
+      💾 Salvar semestres
+    </button>
+  </form>
 </div>"""
             novo_tema_neste = f"""
 <div style="border-top:1.5px dashed #e0e0da;padding-top:14px;margin-top:8px;">
@@ -568,6 +588,13 @@ def admin_temas_page(topicos: list, msg: str = "", erro: str = "") -> str:
                                f'font-weight:700;padding:3px 10px;border-radius:20px;">'
                                f'Todas as turmas</span>')
 
+        if len(tp_sems) == 1:
+            sem_tp_badge = (f'<span style="background:#f7d800;color:#2b3990;font-size:11px;'
+                            f'font-weight:800;padding:3px 10px;border-radius:20px;">'
+                            f'Só {tp_sems[0]}º semestre</span>')
+        else:
+            sem_tp_badge = ""
+
         badge_tp = (f'<span style="background:#2b3990;color:#f7d800;font-size:11px;font-weight:800;'
                     f'padding:3px 12px;border-radius:20px;">{len(temas)} tema(s)</span>')
 
@@ -578,6 +605,7 @@ def admin_temas_page(topicos: list, msg: str = "", erro: str = "") -> str:
     📂 {tp_nome}
   </span>
   {turmas_tp_badge}
+  {sem_tp_badge}
   {badge_tp}
 </div>
 {header_controls}
@@ -629,6 +657,13 @@ def admin_temas_page(topicos: list, msg: str = "", erro: str = "") -> str:
     <button type="submit"
       style="{_BTN_AZ}background:#2b3990;">
       📥 Importar estrutura avaliativa — Infantil 5 (A)
+    </button>
+  </form>
+  <form method="POST" action="/admin/seed-estrutura-infantil12-2sem"
+        onsubmit="return confirm('Importar os aspectos avaliativos do 2º SEMESTRE do Infantil 1 e 2 (A e B) — 5 campos de experiência com o tema Aspectos avaliativos? Os tópicos antigos usados só por Infantil 1/2 passam a valer apenas no 1º semestre, para não alterar os relatórios já feitos. Itens já existentes não serão duplicados.');">
+    <button type="submit"
+      style="{_BTN_AZ}background:#2b3990;">
+      📥 Importar estrutura avaliativa — Infantil 1 e 2 (2º semestre)
     </button>
   </form>
 </div>""")
