@@ -197,11 +197,12 @@ ADMIN_NAV_ITEMS = [
     ("temas",       "/admin/temas",          "🗂️ Estrutura Avaliativa"),
     ("relatorios",  "/admin/relatorios",     "📋 Relatórios Semestrais"),
     ("avaliacoes",  "/admin/avaliacoes",     "🇬🇧 Avaliação de Inglês"),
+    ("corpo_movimento", "/admin/corpo-movimento", "🤸 Corpo e Movimento"),
     ("olimpiadas",  "/admin/olimpiadas",     "🏆 Olimpíadas"),
     ("acessos",     "/admin/acessos",        "📊 Controle de Acessos"),
     ("auditoria",   "/admin/auditoria",      "🔎 Auditoria"),
 ]
-STAFF_NAV_KEYS = ("relatorios", "avaliacoes", "olimpiadas", "acessos")
+STAFF_NAV_KEYS = ("relatorios", "avaliacoes", "corpo_movimento", "olimpiadas", "acessos")
 
 
 def admin_nav(current: str = "alunos", staff_only: bool = False) -> str:

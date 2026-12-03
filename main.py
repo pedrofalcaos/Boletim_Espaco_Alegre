@@ -32,6 +32,7 @@ import db_olimpiadas as dolimp
 import db_acesso as dac
 import db_auditoria as daud
 import db_foto as dfoto
+import db_corpo_movimento as dcm
 import fotos_cloud
 from sanitize import sanitizar_html
 from templates import login_page, admin_dashboard, aluno_form, trocar_senha_staff_page
@@ -46,6 +47,9 @@ from templates_professora import (
     professora_trocar_senha_page, is_infantil
 )
 from templates_relatorio import relatorio_form_page
+from templates_corpo_movimento import (
+    cm_dashboard_page, cm_turma_page, cm_form_page, admin_cm_page, cm_print_html,
+)
 from relatorio_print import (
     gerar_relatorio_print_html, gerar_relatorios_print_html_multiplos,
     gerar_relatorios_aluno_print_html,
@@ -71,7 +75,8 @@ _CSP = (
 _SEM_CACHE = ("/boletim", "/relatorio", "/avaliacao-ingles", "/admin", "/professora")
 
 
-_ROLE_NOME = {"admin": "Administrador", "coordenacao": "Coordenação", "professora": "Professora"}
+_ROLE_NOME = {"admin": "Administrador", "coordenacao": "Coordenação", "professora": "Professora",
+              "corpo_movimento": "Corpo e Movimento"}
 
 
 def _saudacao() -> str:
@@ -719,7 +724,7 @@ async def ver_relatorio_semestre(request: Request, matricula: str, semestre: int
 
 @app.get("/admin/imprimir", response_class=HTMLResponse)
 async def imprimir_boletins(request: Request, turma: str = "todos"):
-    if not check_session(request):
+    if not check_staff(request):
         return _redir_login()
     alunos = get_all_alunos()
     if turma == "todos":
@@ -748,7 +753,7 @@ def _redir_login():
 
 @app.get("/admin/login", response_class=HTMLResponse)
 async def get_login(request: Request, erro: str = ""):
-    if check_session(request):
+    if check_staff(request):
         return RedirectResponse("/admin", status_code=302)
     return login_page(erro="1" in erro, bloqueado="bloqueado" in erro)
 
@@ -1116,9 +1121,11 @@ async def listar_professoras(request: Request, ok: str = "", erro: str = "", sen
     _anexar_fotos_usuarios(todos)
     professoras = [u for u in todos if u["role"] == "professora"]
     coordenadoras = [u for u in todos if u["role"] == "coordenacao"]
+    corpo_mov = [u for u in todos if u["role"] == dcm.ROLE]
     alunos_map = _alunos_por_professora()
     return admin_professoras_page(professoras, alunos_map, msg=ok, erro=erro,
-                                   senha_gerada=senha_gerada, coordenadoras=coordenadoras)
+                                   senha_gerada=senha_gerada, coordenadoras=coordenadoras,
+                                   corpo_movimento=corpo_mov)
 
 
 @app.post("/admin/coordenacao/nova")
@@ -1437,6 +1444,14 @@ def _check_prof(request: Request) -> dict | None:
     return user
 
 
+def _check_cm(request: Request) -> dict | None:
+    """Usuário da sessão se for a professora de Corpo e Movimento ou admin."""
+    user = get_session_user(request)
+    if not user or user.get("role") not in ("admin", dcm.ROLE):
+        return None
+    return user
+
+
 def _precisa_trocar_senha(user: dict) -> bool:
     """True se o usuário (qualquer perfil) está com senha temporária pendente de troca."""
     if not user or not user.get("user_id"):
@@ -1518,6 +1533,8 @@ async def prof_get_login(request: Request, erro: str = ""):
     # Apenas professoras já autenticadas pulam o login; admin sempre vê o formulário
     if user and user.get("role") == "professora":
         return RedirectResponse("/professora", status_code=302)
+    if user and user.get("role") == dcm.ROLE:
+        return RedirectResponse("/professora/corpo-movimento", status_code=302)
     return professora_login_page(erro="1" in erro, bloqueado="bloqueado" in erro)
 
 
@@ -1531,9 +1548,11 @@ async def prof_post_login(
     if login_bloqueado(ip):
         return RedirectResponse("/professora/login?erro=bloqueado", status_code=302)
     user = authenticate_user(usuario, senha)
-    if user and user.get("role") in ("admin", "professora"):
+    if user and user.get("role") in ("admin", "professora", dcm.ROLE):
         limpar_falhas_login(ip)
-        resp = RedirectResponse("/professora?bemvindo=1", status_code=302)
+        destino = ("/professora/corpo-movimento" if user.get("role") == dcm.ROLE
+                   else "/professora?bemvindo=1")
+        resp = RedirectResponse(destino, status_code=302)
         resp.set_cookie(COOKIE_NAME, make_session_token(user),
                         max_age=COOKIE_MAX, httponly=True, samesite="lax",
                         secure=COOKIE_SECURE)
@@ -1551,6 +1570,9 @@ async def prof_logout():
 
 @app.get("/professora", response_class=HTMLResponse)
 async def prof_dashboard(request: Request, ok: str = "", bemvindo: str = ""):
+    _u = get_session_user(request)
+    if _u and _u.get("role") == dcm.ROLE:
+        return RedirectResponse("/professora/corpo-movimento", status_code=302)
     user = _check_prof(request)
     if not user:
         return _redir_prof_login()
@@ -1573,7 +1595,7 @@ async def prof_turma(request: Request, turma: str, ok: str = ""):
 
 @app.get("/professora/trocar-senha", response_class=HTMLResponse)
 async def prof_trocar_senha_form(request: Request, erro: str = ""):
-    user = _check_prof(request)
+    user = _check_prof(request) or _check_cm(request)
     if not user:
         return _redir_prof_login()
     obrigatorio = _precisa_trocar_senha(user)
@@ -1586,7 +1608,7 @@ async def prof_trocar_senha_salvar(
     nova_senha: str = Form(...),
     confirmar_senha: str = Form(...),
 ):
-    user = _check_prof(request)
+    user = _check_prof(request) or _check_cm(request)
     if not user:
         return _redir_prof_login()
     if len(nova_senha) < 6:
@@ -1594,7 +1616,8 @@ async def prof_trocar_senha_salvar(
     if nova_senha != confirmar_senha:
         return RedirectResponse("/professora/trocar-senha?erro=As+senhas+n%C3%A3o+coincidem", status_code=302)
     update_usuario_senha(user["user_id"], nova_senha)
-    return RedirectResponse("/professora?ok=Senha+atualizada+com+sucesso", status_code=302)
+    home = "/professora/corpo-movimento" if user.get("role") == dcm.ROLE else "/professora"
+    return RedirectResponse(f"{home}?ok=Senha+atualizada+com+sucesso", status_code=302)
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -2407,3 +2430,215 @@ async def admin_imprimir_relatorios_selecionados(request: Request, semestre: int
 
     return HTMLResponse(gerar_relatorios_print_html_multiplos(itens, semestre))
 
+
+
+# ════════════════════════════════════════════════════════════════════════════
+#  RELATÓRIO DE CORPO E MOVIMENTO (Infantil 1 ao 5)
+#  Preenchido só pela professora de Corpo e Movimento (perfil `corpo_movimento`,
+#  que não acessa mais nada do painel). Admin e coordenação acompanham,
+#  reabrem e imprimem.
+# ════════════════════════════════════════════════════════════════════════════
+
+def _sem_cm(semestre) -> int:
+    try:
+        s = int(semestre)
+    except (TypeError, ValueError):
+        return dcm.semestre_atual()
+    return s if s in dcm.SEMESTRES else dcm.semestre_atual()
+
+
+def _alunos_cm() -> list:
+    """Alunos do Infantil 1 ao 5, ordenados por turma e nome: [(matricula, aluno)]."""
+    return sorted(((m, a) for m, a in get_all_alunos().items() if dcm.turma_atendida(a.get("turma", ""))),
+                  key=lambda x: (x[1].get("turma", ""), x[1].get("nome", "")))
+
+
+def _status_cm(rels: dict, mat: str, al: dict) -> dict:
+    return rels.get((mat, str(al.get("ano_letivo", "2026")))) or {}
+
+
+def _folhas_cm(itens: list, semestre: int, so_concluidos: bool = True) -> list:
+    folhas = []
+    rels = dcm.listar_relatorios_cm(semestre)
+    for mat, al in itens:
+        rel = _status_cm(rels, mat, al)
+        if not rel or (so_concluidos and rel.get("status") != "concluido"):
+            continue
+        ano = str(al.get("ano_letivo", "2026"))
+        folhas.append((al, rel, dcm.ficha_para_turma(al.get("turma", "")), dcm.mes_referencia(semestre, ano)))
+    return folhas
+
+
+@app.get("/professora/corpo-movimento", response_class=HTMLResponse)
+async def cm_dashboard(request: Request, semestre: str = "", ok: str = ""):
+    user = _check_cm(request)
+    if not user:
+        return _redir_prof_login()
+    if _precisa_trocar_senha(user):
+        return RedirectResponse("/professora/trocar-senha", status_code=302)
+    sem = _sem_cm(semestre)
+    rels = dcm.listar_relatorios_cm(sem)
+    por_turma: dict = {}
+    for mat, al in _alunos_cm():
+        t = por_turma.setdefault(al.get("turma", ""), {"turma": al.get("turma", ""), "total": 0,
+                                                        "pendentes": 0, "andamento": 0, "concluidos": 0})
+        t["total"] += 1
+        st = _status_cm(rels, mat, al).get("status", "pendente")
+        t[{"concluido": "concluidos", "em_andamento": "andamento"}.get(st, "pendentes")] += 1
+    return cm_dashboard_page(user, sem, list(por_turma.values()), msg=ok)
+
+
+@app.get("/professora/corpo-movimento/turma/{turma}", response_class=HTMLResponse)
+async def cm_turma(request: Request, turma: str, semestre: str = "", ok: str = ""):
+    user = _check_cm(request)
+    if not user:
+        return _redir_prof_login()
+    if _precisa_trocar_senha(user):
+        return RedirectResponse("/professora/trocar-senha", status_code=302)
+    if not dcm.turma_atendida(turma):
+        return RedirectResponse("/professora/corpo-movimento", status_code=302)
+    sem = _sem_cm(semestre)
+    rels = dcm.listar_relatorios_cm(sem)
+    alunos = [{"matricula": m, "nome": a.get("nome", ""),
+               "status": _status_cm(rels, m, a).get("status", "pendente")}
+              for m, a in _alunos_cm() if a.get("turma", "") == turma]
+    return cm_turma_page(user, turma, sem, alunos, msg=ok)
+
+
+def _aluno_cm(matricula: str) -> dict | None:
+    al = get_aluno(matricula)
+    if not al or not dcm.turma_atendida(al.get("turma", "")):
+        return None
+    return al
+
+
+@app.get("/professora/corpo-movimento/relatorio/{matricula}/{semestre}", response_class=HTMLResponse)
+async def cm_relatorio_get(request: Request, matricula: str, semestre: int, msg: str = "", erro: str = ""):
+    user = _check_cm(request)
+    if not user:
+        return _redir_prof_login()
+    if _precisa_trocar_senha(user):
+        return RedirectResponse("/professora/trocar-senha", status_code=302)
+    al = _aluno_cm(matricula)
+    if not al or semestre not in dcm.SEMESTRES:
+        return RedirectResponse("/professora/corpo-movimento", status_code=302)
+    rel = dcm.get_relatorio_cm(matricula, semestre, str(al.get("ano_letivo", "2026")))
+    ficha = dcm.ficha_para_turma(al.get("turma", ""))
+    faltando = dcm.itens_faltando(al.get("turma", ""), rel["respostas"]) if erro else []
+    return cm_form_page(user, al, matricula, semestre, rel, ficha, msg=msg, erro=erro,
+                        somente_leitura=(rel.get("status") == "concluido"), faltando=faltando)
+
+
+@app.post("/professora/corpo-movimento/relatorio/{matricula}/{semestre}/salvar")
+async def cm_relatorio_salvar(request: Request, matricula: str, semestre: int):
+    user = _check_cm(request)
+    if not user:
+        return _redir_prof_login()
+    al = _aluno_cm(matricula)
+    if not al or semestre not in dcm.SEMESTRES:
+        return RedirectResponse("/professora/corpo-movimento", status_code=302)
+    ano = str(al.get("ano_letivo", "2026"))
+    base = f"/professora/corpo-movimento/relatorio/{quote(matricula, safe='')}/{semestre}"
+    atual = dcm.get_relatorio_cm(matricula, semestre, ano)
+    if atual.get("status") == "concluido":
+        return RedirectResponse(f"{base}?erro={quote('Relatório já concluído. Peça à coordenação para reabrir.')}",
+                                status_code=302)
+
+    form = dict(await request.form())
+    turma = al.get("turma", "")
+    respostas = dcm.limpar_respostas(turma, form)
+    comentario = (form.get("comentario") or "").strip()
+    concluir = form.get("acao") == "concluir"
+    faltando = dcm.itens_faltando(turma, respostas)
+    status = "concluido" if (concluir and not faltando) else "em_andamento"
+    dcm.salvar_relatorio_cm(matricula, semestre, ano, respostas, comentario, status, user.get("nome", ""))
+
+    if concluir and faltando:
+        erro = f"Rascunho salvo, mas faltam {len(faltando)} item(ns) para concluir (marcados em vermelho)."
+        return RedirectResponse(f"{base}?erro={quote(erro)}", status_code=302)
+    if status == "concluido":
+        _auditar(request, "Concluir relatório de Corpo e Movimento", alvo=al.get("nome", ""),
+                 detalhe=f"{semestre}º semestre")
+        voltar = f"/professora/corpo-movimento/turma/{quote(turma, safe='')}?semestre={semestre}"
+        return RedirectResponse(f"{voltar}&ok={quote('Relatório de ' + al.get('nome', '') + ' concluído.')}",
+                                status_code=302)
+    return RedirectResponse(f"{base}?msg={quote('Rascunho salvo.')}", status_code=302)
+
+
+def _pode_imprimir_cm(request: Request) -> bool:
+    return bool(_check_cm(request) or check_staff(request))
+
+
+@app.get("/professora/corpo-movimento/imprimir/{matricula}/{semestre}", response_class=HTMLResponse)
+@app.get("/admin/corpo-movimento/imprimir/{matricula}/{semestre}", response_class=HTMLResponse)
+async def cm_imprimir_aluno(request: Request, matricula: str, semestre: int):
+    if not _pode_imprimir_cm(request):
+        return _redir_prof_login()
+    al = _aluno_cm(matricula)
+    if not al or semestre not in dcm.SEMESTRES:
+        return HTMLResponse("Relatório não encontrado.", status_code=404)
+    folhas = _folhas_cm([(matricula, al)], semestre, so_concluidos=False)
+    return HTMLResponse(cm_print_html(folhas, f"Corpo e Movimento — {al.get('nome', '')}"))
+
+
+@app.get("/professora/corpo-movimento/imprimir-turma", response_class=HTMLResponse)
+@app.get("/admin/corpo-movimento/imprimir-turma", response_class=HTMLResponse)
+async def cm_imprimir_turma(request: Request, turma: str = "", semestre: str = ""):
+    if not _pode_imprimir_cm(request):
+        return _redir_prof_login()
+    sem = _sem_cm(semestre)
+    itens = [(m, a) for m, a in _alunos_cm() if a.get("turma", "") == turma]
+    return HTMLResponse(cm_print_html(_folhas_cm(itens, sem), f"Corpo e Movimento — {turma} — {sem}º semestre"))
+
+
+@app.get("/admin/corpo-movimento", response_class=HTMLResponse)
+async def admin_cm(request: Request, semestre: str = "", ok: str = "", erro: str = ""):
+    if not check_staff(request):
+        return _redir_login()
+    if _precisa_trocar_senha(get_session_user(request)):
+        return RedirectResponse("/admin/trocar-senha", status_code=302)
+    sem = _sem_cm(semestre)
+    rels = dcm.listar_relatorios_cm(sem)
+    por_turma: dict = {}
+    for mat, al in _alunos_cm():
+        rel = _status_cm(rels, mat, al)
+        por_turma.setdefault(al.get("turma", ""), []).append({
+            "matricula": mat, "nome": al.get("nome", ""),
+            "status": rel.get("status", "pendente"), "professora_nome": rel.get("professora_nome", ""),
+        })
+    turmas = [{"turma": t, "alunos": a} for t, a in por_turma.items()]
+    return admin_cm_page(sem, turmas, staff_only=not check_admin(request), msg=ok, erro=erro)
+
+
+@app.post("/admin/corpo-movimento/reabrir/{matricula}/{semestre}")
+async def admin_cm_reabrir(request: Request, matricula: str, semestre: int):
+    if not check_staff(request):
+        return _redir_login()
+    al = _aluno_cm(matricula)
+    if al and semestre in dcm.SEMESTRES and dcm.reabrir_relatorio_cm(matricula, semestre, str(al.get("ano_letivo", "2026"))):
+        _auditar(request, "Reabrir relatório de Corpo e Movimento", alvo=al.get("nome", ""),
+                 detalhe=f"{semestre}º semestre")
+        return RedirectResponse(f"/admin/corpo-movimento?semestre={semestre}&ok={quote('Relatório reaberto para a professora.')}",
+                                status_code=302)
+    return RedirectResponse(f"/admin/corpo-movimento?semestre={semestre}", status_code=302)
+
+
+@app.post("/admin/corpo-movimento/nova-professora")
+async def admin_cm_nova_professora(request: Request):
+    """Cadastra a professora de Corpo e Movimento já com senha temporária gerada
+    (mostrada uma vez, como no "Resetar senha")."""
+    if not check_admin(request):
+        return _redir_login()
+    form = await request.form()
+    nome = (form.get("nome") or "").strip()
+    username = (form.get("username") or "").strip().lower()
+    if not nome or not username:
+        return RedirectResponse("/admin/professoras?erro=Informe+nome+e+usu%C3%A1rio", status_code=302)
+    if any(u.get("username", "").lower() == username for u in get_all_usuarios()):
+        return RedirectResponse("/admin/professoras?erro=Usu%C3%A1rio+j%C3%A1+existe", status_code=302)
+    from auth import generate_temp_password
+    novo = create_usuario(username, generate_temp_password(16), nome, role=dcm.ROLE)
+    senha = reset_usuario_senha(novo["id"])
+    _auditar(request, "Cadastrar professora de Corpo e Movimento", alvo=nome)
+    msg = f"Professora {nome} (Corpo e Movimento) cadastrada. Login: {username}"
+    return RedirectResponse(f"/admin/professoras?ok={quote(msg)}&senha_gerada={quote(senha or '')}", status_code=302)
