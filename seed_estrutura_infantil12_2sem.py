@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Seed da estrutura avaliativa do 2º SEMESTRE do Infantil 1 e Infantil 2
-(aspectos avaliativos enviados pela professora Erika, Infantil 2).
+(Ficha de Acompanhamento do Desenvolvimento — Infantil 2 — 2º semestre,
+enviada pela professora Erika).
 
 Escopo: Infantil 1 – A/B e Infantil 2 – A/B, somente 2º semestre.
 Seguro para rodar múltiplas vezes (idempotente).
@@ -37,6 +38,7 @@ NOME_TEMA = "Aspectos avaliativos"
 
 ESTRUTURA = [
     ("O EU, O OUTRO E O NÓS", [
+        "Interage com os colegas e participa de brincadeiras coletivas.",
         "Compartilha brinquedos, materiais e espaços.",
         "Demonstra afeto e atitudes de carinho nas relações interpessoais.",
         "Respeita os colegas e os combinados de convivência.",
@@ -50,8 +52,8 @@ ESTRUTURA = [
         "Apresenta coordenação motora ampla nas brincadeiras e atividades propostas.",
         "Desenvolve a coordenação motora fina por meio de pinturas, desenhos e colagens.",
         "Demonstra domínio progressivo dos movimentos de mãos e dedos.",
-        "Utiliza adequadamente diferentes instrumentos e materiais, como pincel, giz de cera "
-        "e tesoura sem ponta, quando proposta.",
+        "Utiliza diferentes instrumentos e materiais, como pincel e giz de cera, "
+        "de acordo com a proposta.",
         "Reconhece e identifica partes do corpo e suas possibilidades de movimento.",
     ]),
     ("TRAÇOS, SONS, CORES E FORMAS", [
