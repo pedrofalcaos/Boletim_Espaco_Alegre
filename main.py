@@ -1125,6 +1125,21 @@ async def seed_estrutura_infantil4_2sem_route(request: Request):
     return RedirectResponse(f"/admin/temas?ok={quote(texto)}", status_code=302)
 
 
+@app.post("/admin/seed-estrutura-infantil3-2sem")
+async def seed_estrutura_infantil3_2sem_route(request: Request):
+    """Importa a estrutura do 2º semestre do Infantil 3 (A e B) — idempotente."""
+    if not check_admin(request):
+        return _redir_login()
+    from seed_estrutura_infantil3_2sem import run_seed
+    r = run_seed()
+    texto = (f"{r['topicos']} tópicos, {r['temas']} temas e {r['subtemas']} subtemas importados; "
+             f"{r['restritos_1sem']} tópico(s) antigo(s) restrito(s) ao 1º semestre")
+    if r["compartilhados"]:
+        texto += (". Atenção: ajuste os semestres destes tópicos compartilhados com outras turmas: "
+                  + ", ".join(r["compartilhados"]))
+    return RedirectResponse(f"/admin/temas?ok={quote(texto)}", status_code=302)
+
+
 # ════════════════════════════════════════════════════════════════════════════
 #  FASE 2 — Professoras
 # ════════════════════════════════════════════════════════════════════════════
