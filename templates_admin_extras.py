@@ -767,6 +767,13 @@ def admin_temas_page(topicos: list, msg: str = "", erro: str = "") -> str:
       📥 Importar estrutura avaliativa — Infantil 4 (2º semestre)
     </button>
   </form>
+  <form method="POST" action="/admin/seed-estrutura-infantil3-2sem"
+        onsubmit="return confirm('Importar as competências e habilidades do 2º SEMESTRE do Infantil 3 (A e B) — 5 campos de experiência + competências gerais, com o tema Competências e habilidades? Os tópicos antigos usados só pelo Infantil 3 passam a valer apenas no 1º semestre, para não alterar os relatórios já feitos. Itens já existentes não serão duplicados.');">
+    <button type="submit"
+      style="{_BTN_AZ}background:#2b3990;">
+      📥 Importar estrutura avaliativa — Infantil 3 (2º semestre)
+    </button>
+  </form>
 </div>""")
 
     body = f"""
