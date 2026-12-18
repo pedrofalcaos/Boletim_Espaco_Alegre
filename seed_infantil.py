@@ -65,9 +65,7 @@ ALUNOS = [
     ("20262012", "SAMUEL MARCELINO DE ARAÚJO",          "Infantil 2 – A", "Manhã", "Vanessa"),
 
     # ── Infantil 1 – B · Erika · Tarde ───────────────────────────────────────
-    ("20261101", "FRANCISCO SANTOS SIMÕES DE SIQUEIRA", "Infantil 1 – B", "Tarde", "Erika"),
     ("20261102", "GREGÓRIO MATIAS DE ANDRADE GADÊLHA",  "Infantil 1 – B", "Tarde", "Erika"),
-    ("20261103", "MARIA ISADORA SANTOS DE ALMEIDA",     "Infantil 1 – B", "Tarde", "Erika"),
     ("20261104", "CELESTE ALVES GOMES GONÇALVES DA SILVA", "Infantil 1 – B", "Tarde", "Erika"),
     ("20261105", "IRIS TAVARES XAVIER", "Infantil 1 – B", "Tarde", "Erika"),
     ("20261106", "MAYA RABELLO CREIO FARIAS", "Infantil 1 – B", "Tarde", "Erika"),
