@@ -44,6 +44,11 @@ ALUNOS = [
     ("20261001", "CLARICE LIMA DA SILVA",     "Infantil 1 – A", "Manhã", "Vanessa"),
     ("20261002", "EDUARDO DE LUNA RODRIGUES", "Infantil 1 – A", "Manhã", "Vanessa"),
     ("20261003", "SERENA DANTAS ANTONINO",    "Infantil 1 – A", "Manhã", "Vanessa"),
+    ("20261004", "ALEF ALEIXO PEREIRA", "Infantil 1 – A", "Manhã", "Vanessa"),
+    ("20261005", "ARTHUR ALVES", "Infantil 1 – A", "Manhã", "Vanessa"),
+    ("20261006", "BIANCA MARIA FALCÃO MELO VASCONCELOS", "Infantil 1 – A", "Manhã", "Vanessa"),
+    ("20261007", "MARIA LUISA SANTOS MELO ROCHA", "Infantil 1 – A", "Manhã", "Vanessa"),
+    ("20261008", "PIETRO PERBOIRE DI MATTEO", "Infantil 1 – A", "Manhã", "Vanessa"),
 
     # ── Infantil 2 – A · Vanessa · Manhã ──────────────────────────────────────
     ("20262001", "ARTHUR HENRIQUE DE AQUINO ASSUNÇÃO", "Infantil 2 – A", "Manhã", "Vanessa"),
@@ -63,6 +68,10 @@ ALUNOS = [
     ("20261101", "FRANCISCO SANTOS SIMÕES DE SIQUEIRA", "Infantil 1 – B", "Tarde", "Erika"),
     ("20261102", "GREGÓRIO MATIAS DE ANDRADE GADÊLHA",  "Infantil 1 – B", "Tarde", "Erika"),
     ("20261103", "MARIA ISADORA SANTOS DE ALMEIDA",     "Infantil 1 – B", "Tarde", "Erika"),
+    ("20261104", "CELESTE ALVES GOMES GONÇALVES DA SILVA", "Infantil 1 – B", "Tarde", "Erika"),
+    ("20261105", "IRIS TAVARES XAVIER", "Infantil 1 – B", "Tarde", "Erika"),
+    ("20261106", "MAYA RABELLO CREIO FARIAS", "Infantil 1 – B", "Tarde", "Erika"),
+    ("20261107", "MARIA ALICE QUEIROZ TORRES FRAGOSO", "Infantil 1 – B", "Tarde", "Erika"),
 
     # ── Infantil 2 – B · Erika · Tarde ───────────────────────────────────────
     ("20262101", "BERNARDO QUEIROZ MOUSINHO",                     "Infantil 2 – B", "Tarde", "Erika"),
